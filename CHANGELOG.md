@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Add PinningDetector, PinningReport and PinningEvent: run test code on a virtual thread, record jdk.VirtualThreadPinned with Flight Recorder and report or assert the culprit frame.
 - Initial project structure from the factory utility template.

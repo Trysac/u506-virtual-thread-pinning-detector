@@ -1,31 +1,29 @@
 # Architecture
 
-## Purpose
+`virtual-thread-pinning-detector` is a small JDK-only library in the package `io.github.trysac.virtual_thread_pinning_detector`.
 
-`io.github.trysac:virtual-thread-pinning-detector` is a small, dependency-free Java library: Detects pinned virtual threads in Java 21 tests and reports the code block that held the carrier thread, using Flight Recorder events
+## Public API
 
-## Shape
+- `PinningDetector`: `run(Runnable)`, `assertNoPinning(Runnable)` and `withThreshold(Duration)`, which returns a `PinningDetector.Configured` with the same two instance methods and a `threshold()` accessor.
+- `PinningReport`: the events of a run, longest first, capped at `MAX_EVENTS` (10000); `hasPinning()` and `longest()`.
+- `PinningEvent`: `duration()`, `stackTrace()` and `culprit()`.
+- `PinningDetectorException`: the single base error for failures of the detector itself, with a stable `code()`.
 
-```text
-caller code --> package io.github.trysac.virtual_thread_pinning_detector (src/main/java)
-                    |
-                    +-- final classes with static, pure functions; no I/O, no global mutable state
-                    +-- package-private helpers (optional)
-```
+## Flow of a run
 
-- **Public API**: every `public` class and member of the package. Package-private classes may
-  change without a major version.
-- **Errors**: invalid input throws an `IllegalArgumentException` subclass of the library (such as
-  `BlankInputException`) documented with `@throws`; null arguments throw `NullPointerException`.
-  The library never prints or exits.
-- **Side effects**: none. If a feature needs I/O, accept an `InputStream`, a `Reader` or a small
-  interface instead of opening resources, and record the choice in an ADR.
+1. A Flight Recorder `Recording` is created with `jdk.VirtualThreadPinned` enabled, the threshold set and stack traces on.
+2. The action runs on a new virtual thread named `pinning-detector`; the caller joins it.
+3. The recording is stopped. If the action threw, the throwable is rethrown unchanged (unchecked and `Error` as is; checked ones wrapped in `PinningDetectorException` with code `PINNING_ACTION_FAILED`). The recording is always closed.
+4. Otherwise the recording is dumped to a temporary file, read with `RecordingFile`, filtered to the events of that virtual thread and of at least the threshold, and the temporary file is deleted.
 
-## Quality contract
+## Internals
 
-`scripts/Check.java` is the single definition of the gates; `fabrica.json` tells the factory and CI
-how to run it. See [TESTING.md](TESTING.md).
+- `JfrPinningSource` is the only class that touches `jdk.jfr.consumer`; it converts recorded events into `PinningEvent` values (at most 256 frames each).
+- `PinningReport` and `PinningEvent` are plain values, so the report logic is tested with built events on every JDK. The Flight Recorder reader is tested with custom events that run on every JDK.
+- The culprit is the first frame whose class is not in `java.`, `jdk.` or `sun.`, formatted as `Class.method(File.java:line)` with the fully qualified class name.
 
-## Decisions
+## Limits
 
-Architecture decisions are recorded in [decisions/](decisions/) as numbered ADRs.
+- Threshold: positive, at most one day.
+- Report: at most 10000 events, the longest are kept.
+- Stack: at most 256 frames per event.

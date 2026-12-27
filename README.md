@@ -55,7 +55,7 @@ From the repository root, run `mvn -q -DskipTests package` and then `java -cp ta
 
 ## Why not a test-framework extension
 
-No alternative is named in the specification, so no comparison is made here. The library is a plain method call that works in any JUnit or other test runner.
+No alternative is compared here. The library is a plain method call that works in any JUnit or other test runner.
 
 ## How to verify
 
